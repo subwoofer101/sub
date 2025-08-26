@@ -1,0 +1,1647 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Subwoofer Radiation and Placement Simulator</title>
+  <style>
+    body {
+      font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+      margin: 0;
+      background-color: var(--bg-color, #f5f5f5);
+      color: var(--text-color, #333);
+      line-height: 1.4;
+    }
+    h1 {
+      margin-bottom: 0.5em;
+      text-align: center;
+    }
+    #controls {
+      /* Bottom settings panel styling */
+      margin: 20px auto;
+      max-width: 800px;
+      display: flex;
+      flex-direction: column;
+      gap: 1em;
+      align-items: flex-start;
+      background-color: #fff;
+      border-radius: 8px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+      padding: 15px;
+    }
+    #controls label {
+      margin-right: 0.5em;
+    }
+    .input-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5em;
+      align-items: center;
+    }
+    input[type="number"] {
+      width: 5em;
+      padding: 0.2em;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+    }
+    button {
+      padding: 0.5em 1em;
+      border: none;
+      border-radius: 4px;
+      background-color: #007acc;
+      color: white;
+      cursor: pointer;
+      font-size: 1em;
+      transition: background-color 0.2s;
+    }
+    button:hover:not(:disabled) {
+      background-color: #005ea2;
+    }
+    button:disabled {
+      background-color: #bbbbbb;
+      cursor: not-allowed;
+    }
+
+    /* Divider used to separate sections within the controls panel */
+    hr.divider {
+      border: 0;
+      border-top: 1px solid rgba(0, 0, 0, 0.2);
+      width: 100%;
+      margin: 8px 0;
+    }
+    canvas {
+      display: block;
+      margin-top: 10px;
+      border: 2px solid #333;
+      background-color: #fff;
+    }
+    .instructions {
+      margin: 20px;
+      font-size: 0.95em;
+      color: #444;
+      max-width: 800px;
+      line-height: 1.5;
+    }
+
+    /* Messages panel shown below the room graphic */
+    .messages {
+      margin: 10px 20px;
+      font-size: 0.9em;
+      line-height: 1.3;
+      max-width: 800px;
+      padding: 10px;
+      border-radius: 6px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+      background-color: rgba(255, 255, 255, 0.9);
+      color: #333;
+    }
+  </style>
+</head>
+<body>
+  <h1>Subwoofer Radiation and Placement Simulator</h1>
+  <!-- Messages and warnings above the room graphic -->
+  <div id="messages" class="messages" style="margin:10px auto; max-width:800px; text-align:left;"></div>
+  <!-- Top controls for room dimensions and simulation buttons -->
+  <div id="topControls" style="display:flex; flex-direction:column; align-items:center; gap:0.6em; margin:10px auto; max-width:800px;">
+    <div class="input-group">
+      <label for="roomWidth">Width:
+        <input type="number" id="roomWidth" min="1" value="20" step="0.1">
+        ft
+      </label>
+      <label for="roomLength">Length:
+        <input type="number" id="roomLength" min="1" value="20" step="0.1">
+        ft
+      </label>
+      <label for="roomHeight">Height:
+        <input type="number" id="roomHeight" min="1" value="10" step="0.1">
+        ft
+      </label>
+      <button id="setRoom">Set Room</button>
+      <!-- Optional screen width to aid visualisation (in inches) -->
+      <label for="screenWidthInches" style="margin-left:1em;">Screen width:
+        <input type="number" id="screenWidthInches" min="20" max="300" step="1" placeholder="auto" style="width:4.5em;">
+        in
+      </label>
+    </div>
+    <div class="input-group">
+      <button id="simulate" disabled>Simulate</button>
+      <button id="stop" disabled>Stop</button>
+      <button id="reset" disabled>Reset</button>
+    </div>
+  </div>
+  <!-- Centered canvas with credit link -->
+  <div id="canvasWrapper" style="position: relative; margin:10px auto; display:flex; justify-content:center; max-width:90%;">
+    <canvas id="roomCanvas"></canvas>
+    <a id="creditLink" href="https://www.instagram.com/miguel_salek/" target="_blank" style="position:absolute; bottom:2px; left:50%; transform:translateX(-50%); font-size:9px; opacity:0.5; text-decoration:none;">Design by Miguel A. Salek</a>
+  </div>
+  <!-- Settings panel below the room graphic -->
+  <div id="controls" style="margin:20px auto; max-width:800px;">
+    <!-- Room dimension inputs and simulation buttons moved to the top controls -->
+
+    <!-- Add wall reflection coefficient sliders -->
+    <div class="input-group" style="flex-basis: 100%; margin-top:0.5em;">
+      <span style="font-weight:bold;">Wall Reflection (0 = full absorption, 1 = full reflection):</span>
+      <label for="refLeft">Left:
+        <input type="range" id="refLeft" min="0" max="1" step="0.05" value="0.8">
+      </label>
+      <label for="refRight">Right:
+        <input type="range" id="refRight" min="0" max="1" step="0.05" value="0.8">
+      </label>
+      <label for="refTop">Top:
+        <input type="range" id="refTop" min="0" max="1" step="0.05" value="0.8">
+      </label>
+      <label for="refBottom">Bottom:
+        <input type="range" id="refBottom" min="0" max="1" step="0.05" value="0.8">
+      </label>
+    </div>
+
+    <hr class="divider">
+
+    <!-- Option to quickly add corner bass traps by lowering all reflection coefficients -->
+    <div class="input-group" style="flex-basis: 100%; margin-top:0.5em;">
+      <label style="font-weight:bold;">
+        <input type="checkbox" id="cornerTraps" style="margin-right:0.3em;">Add Corner Bass Traps (reduce wall reflections)
+      </label>
+    </div>
+
+    <hr class="divider">
+
+    <!-- Seating configuration -->
+    <details style="flex-basis:100%; margin-top:0.5em;" open>
+      <summary style="font-weight:bold; cursor:pointer;">Seating Setup</summary>
+      <div class="input-group" style="margin-top:0.5em;">
+        <label for="seatsPerRow">Seats/Row:
+          <input type="number" id="seatsPerRow" min="1" max="6" value="3" step="1">
+        </label>
+        <label for="seatRows">Rows:
+          <input type="number" id="seatRows" min="1" max="3" value="1" step="1">
+        </label>
+        <label for="seatDistance">Primary row distance from front wall:
+          <input type="number" id="seatDistance" min="3" max="40" value="10" step="0.5"> ft
+        </label>
+      </div>
+      <div class="input-group" style="margin-top:0.5em;">
+        <label for="aislePosition">Aisle position:
+          <select id="aislePosition">
+            <option value="none">None</option>
+            <option value="left">Left</option>
+            <option value="right">Right</option>
+            <option value="both" selected>Both</option>
+          </select>
+        </label>
+        <label for="aisleWidth">Aisle width:
+          <input type="number" id="aisleWidth" min="1" max="10" value="3" step="0.5"> ft
+        </label>
+      </div>
+      <div class="input-group" style="margin-top:0.5em;">
+        <label for="rowSeatCounts">Seats per row (optional, comma separated):
+          <input type="text" id="rowSeatCounts" placeholder="e.g., 2,3">
+        </label>
+      </div>
+    </details>
+
+    <hr class="divider">
+
+    <!-- Video configuration removed -->
+
+    <!-- Audio configuration removed -->
+
+    <!-- Additional toggles -->
+    <div class="input-group" style="flex-basis:100%; margin-top:0.5em;">
+      <label>
+        <input type="checkbox" id="darkModeToggle" checked> Lights off (dark mode)
+      </label>
+      <label style="margin-left:1em;">
+        <input type="checkbox" id="showMeasurements" checked> Show seating measurements
+      </label>
+      <label style="margin-left:1em;">
+        <input type="checkbox" id="showSubMeasurements" checked> Show subwoofer measurements
+      </label>
+      <label style="margin-left:1em;">
+        <input type="checkbox" id="seatDragMode"> Move seats independently
+      </label>
+    </div> <!-- end input-group (toggles) -->
+    </div> <!-- end controls -->
+
+    <!-- Instructions for using the tool -->
+    <div class="instructions" style="max-width:800px; margin:10px auto;">
+      <p><strong>Instructions:</strong> Use the controls below the room graphic to configure your room dimensions, seating and aisles.  You can set a common number of seats per row or enter a comma‑separated list (e.g., <code>2,3,4</code>) to specify a different seat count for each row.  Aisles default to both sides.  Tap or click inside the room to place up to four subwoofers; drag seats (as a group or independently) and subwoofers to reposition them.  Right‑click a subwoofer (or double‑tap on mobile) to remove it.  Adjust wall reflections with the sliders and enable corner bass traps for more absorption.  The <em>Screen width</em> field allows you to set a custom visual width (in inches) for the faint screen bar at the front of the room.</p>
+      <p>Use the “Lights off” toggle to switch between dark and light modes.  Toggle <em>Show seating measurements</em> or <em>Show subwoofer measurements</em> to display or hide dashed guide lines, and choose whether seats move together or individually.  Warnings will appear above the room when seats or subs are in problematic positions; these elements will turn red, and a faint red “X” will overlay the room.  Use the <em>Simulate</em> button to animate omni‑directional waves from the subwoofers, and hit <em>Stop</em> to pause the animation.  Press <em>Reset</em> to clear subwoofers and optionally restore seating defaults.</p>
+    </div>
+  <!-- End layout containers -->
+<script>
+    // Grab DOM elements
+    const canvas = document.getElementById('roomCanvas');
+    const ctx = canvas.getContext('2d');
+    const widthInput = document.getElementById('roomWidth');
+    const lengthInput = document.getElementById('roomLength');
+    const heightInput = document.getElementById('roomHeight');
+    const setRoomBtn = document.getElementById('setRoom');
+    const simulateBtn = document.getElementById('simulate');
+    const stopBtn = document.getElementById('stop');
+    const resetBtn = document.getElementById('reset');
+
+    // Container for placement feedback messages
+    const messagesDiv = document.getElementById('messages');
+
+    // Simulation state
+    let roomWidth = 20;
+    let roomLength = 20;
+    let roomHeight = 10;
+    let scale = 1;
+    let subwoofers = [];
+    let isSimulating = false;
+    let animationStartTime = null;
+    const maxSubwoofers = 4;
+
+    // State for dragging existing subwoofers
+    let dragSubIndex = -1;
+    // Flag to indicate a subwoofer was just dragged, so that the subsequent click
+    // event does not create a new subwoofer inadvertently
+    let justDragged = false;
+
+    // Seat objects array (each seat has x, y, width, height in feet and a bad flag)
+    let seatObjects = [];
+    // State for dragging seats
+    let dragSeatIndex = -1;
+    let seatDragOffsetX = 0;
+    let seatDragOffsetY = 0;
+    // Flag to indicate seating arrangement too wide for the room
+    let seatsTooWide = false;
+
+    // Group dragging support for seats
+    let groupDragStartX = 0;
+    let groupDragStartY = 0;
+    let groupSeatBaseline = [];
+
+    // Seating and audio configuration state (video configuration removed)
+    let seatsPerRow = 3;
+    let seatRows = 1;
+    let seatDistance = 10; // ft from front wall to first row
+    // Default aisle position is both sides to mimic typical theatre design
+    let aislePosition = 'both';
+    let aisleWidth = 3;
+    // Audio and seating configuration state
+    // Number of subwoofers configured. With the audio setup removed, this defaults to 1.
+    let configuredSubCount = 1;
+    // Visual state flags
+    let darkMode = true;
+    let showSeatMeasurements = true;
+    let showSubMeasurements = true;
+    // Move seats independently flag (false means group drag by default)
+    let moveSeatsIndependently = false;
+    // (Sound dispersion toggle removed)
+
+    // Row-specific seat counts parsed from a comma separated input.  If
+    // this array is empty, the default seatsPerRow value will be used for
+    // all rows.  When present, its length determines the number of rows.
+    let perRowSeats = [];
+
+    // Custom screen width in feet (derived from user-provided inches).  A value
+    // of zero indicates that the screen width should be computed
+    // automatically based on room width.
+    let customScreenWidthFt = 0;
+
+    // (Front speaker margin constant removed because speakers are no longer drawn)
+
+    // Grab additional UI elements for seating, video and audio
+    const seatsPerRowInput = document.getElementById('seatsPerRow');
+    const seatRowsInput = document.getElementById('seatRows');
+    const seatDistanceInput = document.getElementById('seatDistance');
+    const aislePositionInput = document.getElementById('aislePosition');
+    const aisleWidthInput = document.getElementById('aisleWidth');
+    const rowSeatCountsInput = document.getElementById('rowSeatCounts');
+    const screenWidthInchesInput = document.getElementById('screenWidthInches');
+    // Removed video configuration inputs (display type and aspect ratio)
+    // Audio input elements removed
+    // Screen border and immersion display elements removed
+    const darkModeToggle = document.getElementById('darkModeToggle');
+    const showMeasurementsToggle = document.getElementById('showMeasurements');
+    const showSubMeasurementsToggle = document.getElementById('showSubMeasurements');
+    const seatDragModeToggle = document.getElementById('seatDragMode');
+    // Dispersion toggle removed
+
+    // (Video settings removed)
+
+    // Cache the controls container for dynamic theming
+    const controlsContainer = document.getElementById('controls');
+    // Credit link element for theming
+    const creditLink = document.getElementById('creditLink');
+
+    // Track whether there are any warning messages (seat or sub placement) to
+    // optionally draw a faint X overlay on the canvas.  This flag is
+    // updated in updateMessages().
+    let hasWarning = false;
+
+    // Variables for touch interaction support on mobile devices
+    let lastTapTime = 0;
+    let lastTapX = 0;
+    let lastTapY = 0;
+
+    // Update state when user modifies seating inputs
+    function updateSeatingState() {
+      seatsPerRow = parseInt(seatsPerRowInput.value);
+      // Parse per‑row seat counts from comma separated list.  If any
+      // numbers are provided, they override the seatsPerRow value and set
+      // seatRows automatically.  Otherwise fall back to seatRows input.
+      const countsStr = rowSeatCountsInput.value.trim();
+      if (countsStr.length > 0) {
+        const parts = countsStr.split(/[,\s]+/);
+        const parsed = parts.map(p => parseInt(p)).filter(n => !isNaN(n) && n > 0);
+        if (parsed.length > 0) {
+          perRowSeats = parsed;
+          seatRows = parsed.length;
+          // Update seatRows input to reflect the number of rows defined
+          seatRowsInput.value = seatRows;
+        } else {
+          // invalid input resets perRowSeats
+          perRowSeats = [];
+          seatRows = parseInt(seatRowsInput.value);
+        }
+      } else {
+        perRowSeats = [];
+        seatRows = parseInt(seatRowsInput.value);
+      }
+      seatDistance = parseFloat(seatDistanceInput.value);
+      aislePosition = aislePositionInput.value;
+      aisleWidth = parseFloat(aisleWidthInput.value);
+
+      // Recompute seat objects whenever seating parameters change
+      generateSeatObjects();
+    }
+    seatsPerRowInput.addEventListener('input', () => { updateSeatingState(); drawEverything(); updateMessages(); });
+    seatRowsInput.addEventListener('input', () => { updateSeatingState(); drawEverything(); updateMessages(); });
+    seatDistanceInput.addEventListener('input', () => { updateSeatingState(); drawEverything(); updateMessages(); });
+    aislePositionInput.addEventListener('change', () => { updateSeatingState(); drawEverything(); updateMessages(); });
+    aisleWidthInput.addEventListener('input', () => { updateSeatingState(); drawEverything(); updateMessages(); });
+    rowSeatCountsInput.addEventListener('input', () => { updateSeatingState(); drawEverything(); updateMessages(); });
+
+    // Generate seat objects (positions and sizes) based on current seating configuration.
+    function generateSeatObjects() {
+      // Reset current seats and status
+      seatObjects = [];
+      seatsTooWide = false;
+      // Define base seat size and spacing (in feet)
+      const seatW = 2.0;
+      const seatH = 2.0;
+      const seatSpacing = 0.5;
+      const rowSpacing = 4.0;
+      // Determine aisle widths based on selected position
+      const leftAisle = (aislePosition === 'left' || aislePosition === 'both') ? aisleWidth : 0;
+      const rightAisle = (aislePosition === 'right' || aislePosition === 'both') ? aisleWidth : 0;
+      // Determine how many rows to generate: either length of perRowSeats or seatRows
+      const rowCount = (perRowSeats.length > 0) ? perRowSeats.length : seatRows;
+      // Iterate over each row to generate seats
+      for (let r = 0; r < rowCount; r++) {
+        // Determine seat count for this row
+        let seatCount = (perRowSeats.length > 0) ? perRowSeats[r] : seatsPerRow;
+        // skip rows with invalid seat counts
+        if (!seatCount || seatCount <= 0) continue;
+        // Compute seat y-coordinate for this row
+        const yFt = seatDistance + r * rowSpacing;
+        // Compute available width for seats (subtract aisles)
+        const availableForSeats = roomWidth - leftAisle - rightAisle;
+        // Compute total width required for this row of seats
+        const totalSeatsWidth = seatCount * seatW + (seatCount - 1) * seatSpacing;
+        // Determine if this row is too wide
+        const rowTooWide = availableForSeats > 0 && totalSeatsWidth > availableForSeats;
+        if (rowTooWide) {
+          seatsTooWide = true;
+        }
+        // Starting x coordinate: center seats if they fit; align to left aisle if not
+        let startXFt;
+        if (!rowTooWide) {
+          startXFt = leftAisle + (availableForSeats - totalSeatsWidth) / 2;
+        } else {
+          startXFt = leftAisle;
+        }
+        // Generate seats for this row
+        for (let c = 0; c < seatCount; c++) {
+          const xFt = startXFt + c * (seatW + seatSpacing);
+          const seatObj = {
+            x: xFt,
+            y: yFt,
+            w: seatW,
+            h: seatH,
+            row: r,
+            col: c,
+            bad: false
+          };
+          seatObjects.push(seatObj);
+          // Flag this seat if row is too wide
+          if (rowTooWide) {
+            seatObj.bad = true;
+          }
+        }
+      }
+      // Mark seats that extend beyond room boundaries as bad.
+      seatObjects.forEach(seat => {
+        if ((seat.x + seat.w) > roomWidth) {
+          seat.bad = true;
+        }
+        if ((seat.y + seat.h) > roomLength) {
+          seat.bad = true;
+        }
+      });
+    }
+
+    // (Video configuration removed, nothing to update)
+
+    // (Immersion computation removed)
+
+    // (Audio configuration removed; no audio inputs to update)
+
+    // (Screen border slider removed)
+
+    // Dark mode toggle
+    darkModeToggle.addEventListener('change', () => {
+      darkMode = darkModeToggle.checked;
+      // update canvas and body colors
+      if (darkMode) {
+        canvas.style.backgroundColor = '#0c0c0c';
+        document.body.style.backgroundColor = '#111';
+        document.body.style.color = '#eee';
+        // darken controls container
+        controlsContainer.style.backgroundColor = '#1d1d1d';
+        controlsContainer.style.color = '#ddd';
+        // update credit link colour in dark mode
+        creditLink.style.color = 'rgba(200, 200, 200, 0.6)';
+      } else {
+        canvas.style.backgroundColor = '#fff';
+        document.body.style.backgroundColor = '#f5f5f5';
+        document.body.style.color = '#333';
+        // reset controls container colors
+        controlsContainer.style.backgroundColor = '#fff';
+        controlsContainer.style.color = '#333';
+        // update credit link colour in light mode
+        creditLink.style.color = 'rgba(60, 60, 60, 0.6)';
+      }
+      drawEverything();
+      // Update messages styling when dark mode changes
+      updateMessages();
+    });
+
+    // Seating measurements toggle
+    showMeasurementsToggle.addEventListener('change', () => {
+      showSeatMeasurements = showMeasurementsToggle.checked;
+      drawEverything();
+      updateMessages();
+    });
+
+    // Subwoofer measurements toggle
+    showSubMeasurementsToggle.addEventListener('change', () => {
+      showSubMeasurements = showSubMeasurementsToggle.checked;
+      drawEverything();
+      updateMessages();
+    });
+
+    // Seat drag mode toggle
+    seatDragModeToggle.addEventListener('change', () => {
+      moveSeatsIndependently = seatDragModeToggle.checked;
+    });
+
+    // Screen width input listener.  When the user enters a width in inches,
+    // convert to feet and store in customScreenWidthFt.  An empty value
+    // resets to automatic sizing.  Afterwards, redraw the room.
+    screenWidthInchesInput.addEventListener('input', () => {
+      const val = parseFloat(screenWidthInchesInput.value);
+      if (!isNaN(val) && val > 0) {
+        customScreenWidthFt = val / 12;
+      } else {
+        customScreenWidthFt = 0;
+      }
+      drawEverything();
+    });
+
+    // Reference to reflection sliders and corner trap checkbox
+    const refLeftEl = document.getElementById('refLeft');
+    const refRightEl = document.getElementById('refRight');
+    const refTopEl = document.getElementById('refTop');
+    const refBottomEl = document.getElementById('refBottom');
+    const cornerTrapsCheckbox = document.getElementById('cornerTraps');
+
+    // Per‑wall reflection coefficients. Values range from 0 (full absorption) to 1 (perfect reflection).
+    const wallReflections = {
+      left: parseFloat(refLeftEl.value),
+      right: parseFloat(refRightEl.value),
+      top: parseFloat(refTopEl.value),
+      bottom: parseFloat(refBottomEl.value)
+    };
+
+    // Update wall reflection coefficients when sliders move. We no longer
+    // uncheck the corner bass trap toggle when an individual slider is adjusted.
+    // Adjusting a single wall's reflection should not disable the visual bass
+    // traps; the traps remain active as long as the checkbox is checked.
+    function handleRefSliderChange(direction, value) {
+      wallReflections[direction] = parseFloat(value);
+      // Redraw the scene to reflect new reflection values and preserve any
+      // active bass trap visuals.
+      drawEverything();
+      // Keep warnings visible and adjust overlay colors
+      updateMessages();
+    }
+    refLeftEl.addEventListener('input', () => {
+      handleRefSliderChange('left', refLeftEl.value);
+    });
+    refRightEl.addEventListener('input', () => {
+      handleRefSliderChange('right', refRightEl.value);
+    });
+    refTopEl.addEventListener('input', () => {
+      handleRefSliderChange('top', refTopEl.value);
+    });
+    refBottomEl.addEventListener('input', () => {
+      handleRefSliderChange('bottom', refBottomEl.value);
+    });
+
+    // Toggle all reflection coefficients when corner bass traps checkbox is changed
+    cornerTrapsCheckbox.addEventListener('change', () => {
+      if (cornerTrapsCheckbox.checked) {
+        // lower all walls to 0.3 to simulate bass traps in corners
+        const lowVal = 0.3;
+        wallReflections.left = wallReflections.right = wallReflections.top = wallReflections.bottom = lowVal;
+        refLeftEl.value = lowVal;
+        refRightEl.value = lowVal;
+        refTopEl.value = lowVal;
+        refBottomEl.value = lowVal;
+      } else {
+        // restore to default 0.8 when unchecked
+        const defaultVal = 0.8;
+        wallReflections.left = wallReflections.right = wallReflections.top = wallReflections.bottom = defaultVal;
+        refLeftEl.value = defaultVal;
+        refRightEl.value = defaultVal;
+        refTopEl.value = defaultVal;
+        refBottomEl.value = defaultVal;
+      }
+
+      // Redraw entire layout to show or hide visual bass traps without erasing other elements
+      drawEverything();
+      // Update warning overlay styling for dark mode and trap toggles
+      updateMessages();
+    });
+
+    // Compute canvas dimensions and draw empty room
+    function initializeRoom() {
+      roomWidth = parseFloat(widthInput.value);
+      roomLength = parseFloat(lengthInput.value);
+      roomHeight = parseFloat(heightInput.value);
+      if (isNaN(roomWidth) || isNaN(roomLength) || roomWidth <= 0 || roomLength <= 0) {
+        alert('Please enter valid positive numbers for width and length.');
+        return;
+      }
+      // Determine scaling factor to fit within a maximum display size
+      const maxDisplay = 600;
+      const largestDimension = Math.max(roomWidth, roomLength);
+      scale = maxDisplay / largestDimension;
+      // Set canvas size based on scaled dimensions
+      canvas.width = roomWidth * scale;
+      canvas.height = roomLength * scale;
+      // Reset state
+      subwoofers = [];
+      isSimulating = false;
+      animationStartTime = null;
+      // Recompute seats to match current configuration and new room dimensions
+      updateSeatingState();
+      // Draw complete layout
+      drawEverything();
+      updateButtons();
+      // Clear any placement messages when room is reset
+      updateMessages();
+    }
+
+    // Draw the room border
+    function drawBase() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.save();
+      ctx.strokeStyle = darkMode ? '#777' : '#333';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(0, 0, canvas.width, canvas.height);
+      // If corner bass traps are enabled, draw wedge shapes in corners to visualize them
+      if (cornerTrapsCheckbox && cornerTrapsCheckbox.checked) {
+        // define trap size in feet (length of each side of triangular trap)
+        const trapFeet = Math.min(roomWidth, roomLength) * 0.15; // 15% of smallest dimension
+        const trapPx = trapFeet * scale;
+        ctx.fillStyle = darkMode ? 'rgba(255, 140, 0, 0.35)' : 'rgba(255, 165, 0, 0.35)';
+        // top-left corner
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(trapPx, 0);
+        ctx.lineTo(0, trapPx);
+        ctx.closePath();
+        ctx.fill();
+        // top-right corner
+        ctx.beginPath();
+        ctx.moveTo(canvas.width, 0);
+        ctx.lineTo(canvas.width - trapPx, 0);
+        ctx.lineTo(canvas.width, trapPx);
+        ctx.closePath();
+        ctx.fill();
+        // bottom-left corner
+        ctx.beginPath();
+        ctx.moveTo(0, canvas.height);
+        ctx.lineTo(trapPx, canvas.height);
+        ctx.lineTo(0, canvas.height - trapPx);
+        ctx.closePath();
+        ctx.fill();
+        // bottom-right corner
+        ctx.beginPath();
+        ctx.moveTo(canvas.width, canvas.height);
+        ctx.lineTo(canvas.width - trapPx, canvas.height);
+        ctx.lineTo(canvas.width, canvas.height - trapPx);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Draw a small screen indicator on the front wall to show where the screen would be.
+    function drawScreenIndicator() {
+      ctx.save();
+      // Determine screen size relative to room width or based on custom setting.
+      let screenWft;
+      if (customScreenWidthFt && customScreenWidthFt > 0) {
+        // If a custom width is specified, limit it to the room width
+        screenWft = Math.min(customScreenWidthFt, roomWidth);
+      } else {
+        // Otherwise compute automatically (max 60% of room width and 8ft cap)
+        screenWft = Math.min(roomWidth * 0.6, 8);
+      }
+      const screenHft = 0.4; // 0.4 ft tall bar
+      const screenXft = (roomWidth - screenWft) / 2;
+      const screenYft = 0.6; // 0.6 ft below top wall
+      // Draw the bar
+      const x = screenXft * scale;
+      const y = screenYft * scale;
+      const w = screenWft * scale;
+      const h = screenHft * scale;
+      // Choose subtle colour for screen bar based on theme
+      const barColour = darkMode ? 'rgba(180, 180, 180, 0.4)' : 'rgba(100, 100, 100, 0.2)';
+      ctx.fillStyle = barColour;
+      ctx.fillRect(x, y, w, h);
+      // Draw faint text "SCREEN" centred underneath the bar
+      const text = 'SCREEN';
+      ctx.font = 'bold ' + (14) + 'px Arial';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      const textColour = darkMode ? 'rgba(200, 200, 200, 0.4)' : 'rgba(80, 80, 80, 0.5)';
+      ctx.fillStyle = textColour;
+      const textX = x + w / 2;
+      const textY = y + h + (4);
+      ctx.fillText(text, textX, textY);
+      ctx.restore();
+    }
+
+    // (Screen computation and drawing removed)
+
+    // Draw seating rows and aisles
+    function drawSeats() {
+      // Draw seats from the seatObjects array
+      seatObjects.forEach(seat => {
+        const xPx = seat.x * scale;
+        const yPx = seat.y * scale;
+        const wPx = seat.w * scale;
+        const hPx = seat.h * scale;
+        ctx.save();
+        // Determine whether this seat should be highlighted as bad.
+        let isBadSeat = seat.bad;
+        // Additional runtime check: mark seat as bad if it extends beyond room boundaries
+        if ((seat.x + seat.w) > roomWidth || (seat.y + seat.h) > roomLength) {
+          isBadSeat = true;
+        }
+        // Update seat.bad flag with current computed state
+        seat.bad = isBadSeat;
+        // Compute seat colour based on status and proximity to optimal viewing zone.
+        let seatColor;
+        if (isBadSeat) {
+          // Bad seats are coloured red; do not apply gradient
+          seatColor = darkMode ? '#a33' : '#e74c3c';
+        } else {
+          // Compute a gradient from green (best row) to grey (farthest row)
+          let totalRows = (perRowSeats.length > 0) ? perRowSeats.length : seatRows;
+          let ratio;
+          if (totalRows > 1) {
+            ratio = 1 - seat.row / (totalRows - 1);
+          } else {
+            ratio = 1;
+          }
+          ratio = Math.max(0, Math.min(1, ratio));
+          const green = darkMode ? [60, 180, 75] : [39, 174, 96];
+          const grey = darkMode ? [90, 90, 90] : [130, 130, 130];
+          const r = Math.round(grey[0] + ratio * (green[0] - grey[0]));
+          const g = Math.round(grey[1] + ratio * (green[1] - grey[1]));
+          const b = Math.round(grey[2] + ratio * (green[2] - grey[2]));
+          seatColor = `rgb(${r}, ${g}, ${b})`;
+        }
+        // Helper function to draw rounded rectangles
+        function roundRect(x, y, w, h, r) {
+          ctx.beginPath();
+          ctx.moveTo(x + r, y);
+          ctx.lineTo(x + w - r, y);
+          ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+          ctx.lineTo(x + w, y + h - r);
+          ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+          ctx.lineTo(x + r, y + h);
+          ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+          ctx.lineTo(x, y + r);
+          ctx.quadraticCurveTo(x, y, x + r, y);
+          ctx.closePath();
+        }
+        // Helper to lighten a colour by a given percentage
+        function lightenRgb(colorStr, percent) {
+          let r, g, b;
+          if (colorStr.startsWith('#')) {
+            // Convert short hex (#abc) or full hex (#aabbcc) to rgb
+            let hex = colorStr.substring(1);
+            if (hex.length === 3) {
+              hex = hex.split('').map(ch => ch + ch).join('');
+            }
+            const intVal = parseInt(hex, 16);
+            r = (intVal >> 16) & 255;
+            g = (intVal >> 8) & 255;
+            b = intVal & 255;
+          } else {
+            const match = colorStr.match(/rgb\((\d+),\s*(\d+),\s*(\d+)\)/);
+            if (!match) return colorStr;
+            r = parseInt(match[1]);
+            g = parseInt(match[2]);
+            b = parseInt(match[3]);
+          }
+          const newR = Math.min(255, Math.round(r + (255 - r) * percent));
+          const newG = Math.min(255, Math.round(g + (255 - g) * percent));
+          const newB = Math.min(255, Math.round(b + (255 - b) * percent));
+          return `rgb(${newR}, ${newG}, ${newB})`;
+        }
+        // Draw seat base with rounded corners
+        const radius = 4;
+        ctx.fillStyle = seatColor;
+        roundRect(xPx, yPx, wPx, hPx, radius);
+        ctx.fill();
+        // Draw headrest as a slightly lighter bar on top of the seat
+        const headH = hPx * 0.25;
+        const headWidth = wPx * 0.8;
+        const headX = xPx + wPx * 0.1;
+        // Position the headrest slightly down from the top of the seat
+        const headY = yPx + hPx * 0.02;
+        const headColor = lightenRgb(seatColor, 0.3);
+        ctx.fillStyle = headColor;
+        roundRect(headX, headY, headWidth, headH, radius / 2);
+        ctx.fill();
+        // Draw armrests on both sides
+        const armW = wPx * 0.12;
+        const armH = hPx * 0.6;
+        const armY = yPx + hPx * 0.2;
+        ctx.fillStyle = lightenRgb(seatColor, 0.15);
+        // left armrest
+        roundRect(xPx - armW * 0.5, armY, armW, armH, radius / 2);
+        ctx.fill();
+        // right armrest
+        roundRect(xPx + wPx - armW * 0.5, armY, armW, armH, radius / 2);
+        ctx.fill();
+        // Outline seat for better visibility
+        ctx.strokeStyle = darkMode ? '#888' : '#222';
+        ctx.lineWidth = 1;
+        roundRect(xPx, yPx, wPx, hPx, radius);
+        ctx.stroke();
+        ctx.restore();
+      });
+    }
+
+    // Draw speakers based on audio configuration
+    // Speaker drawing functions have been removed
+
+    // Draw recommended subwoofer positions (ghost icons) based on configured count
+    function drawRecommendedSubs() {
+      const positions = [];
+      // Based on number of subwoofers configured, generate symmetric positions along front and back walls
+      const counts = configuredSubCount;
+      if (counts === 1) {
+        positions.push({ x: roomWidth / 2, y: roomLength * 0.1 });
+      } else if (counts === 2) {
+        positions.push({ x: roomWidth * 0.25, y: roomLength * 0.1 });
+        positions.push({ x: roomWidth * 0.75, y: roomLength * 0.1 });
+      } else if (counts === 3) {
+        positions.push({ x: roomWidth * 0.25, y: roomLength * 0.1 });
+        positions.push({ x: roomWidth * 0.75, y: roomLength * 0.1 });
+        positions.push({ x: roomWidth / 2, y: roomLength * 0.75 });
+      } else if (counts >= 4) {
+        positions.push({ x: roomWidth * 0.25, y: roomLength * 0.1 });
+        positions.push({ x: roomWidth * 0.75, y: roomLength * 0.1 });
+        positions.push({ x: roomWidth * 0.25, y: roomLength * 0.75 });
+        positions.push({ x: roomWidth * 0.75, y: roomLength * 0.75 });
+      }
+      // draw ghost icons for recommended positions (lighter color)
+      ctx.save();
+      positions.forEach((pos) => {
+        const cx = pos.x * scale;
+        const cy = pos.y * scale;
+        const iconSize = 18;
+        const baseColor = darkMode ? 200 : 100;
+        const ringColor = darkMode ? 230 : 180;
+        const innerColor = darkMode ? 170 : 90;
+        ctx.fillStyle = `rgba(${baseColor}, ${baseColor}, ${baseColor}, 0.25)`;
+        ctx.fillRect(cx - iconSize / 2, cy - iconSize / 2, iconSize, iconSize);
+        ctx.fillStyle = `rgba(${ringColor}, ${ringColor}, ${ringColor}, 0.25)`;
+        ctx.beginPath();
+        ctx.arc(cx, cy, iconSize * 0.35, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = `rgba(${innerColor}, ${innerColor}, ${innerColor}, 0.25)`;
+        ctx.beginPath();
+        ctx.arc(cx, cy, iconSize * 0.2, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.restore();
+    }
+
+    // Draw dispersion arcs for speakers if enabled
+    // Dispersion arc drawing removed
+
+    // Draw measurement overlays for screen width and seat distance
+    function drawMeasurements() {
+      ctx.save();
+      ctx.strokeStyle = darkMode ? 'rgba(200,200,200,0.6)' : 'rgba(0,0,0,0.6)';
+      ctx.fillStyle = darkMode ? '#eee' : '#333';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 3]);
+      // Draw a vertical line from the front wall (top of canvas) to the primary row distance
+      const midX = (roomWidth * scale) / 2;
+      const startY = 0;
+      const endY = seatDistance * scale;
+      ctx.beginPath();
+      ctx.moveTo(midX, startY);
+      ctx.lineTo(midX, endY);
+      ctx.stroke();
+      // Label the seat distance in feet at midpoint of the line
+      const labelMidY = (startY + endY) / 2;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${seatDistance.toFixed(2)} ft`, midX + 5, labelMidY);
+      ctx.restore();
+    }
+
+    // Draw a faint X across the entire room graphic when warnings are present.
+    function drawWarningX() {
+      ctx.save();
+      // Choose a subtle red hue with low opacity for the X overlay
+      const colour = darkMode ? 'rgba(200, 60, 60, 0.25)' : 'rgba(200, 60, 60, 0.25)';
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(canvas.width, canvas.height);
+      ctx.moveTo(canvas.width, 0);
+      ctx.lineTo(0, canvas.height);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Draw measurement lines and labels from each subwoofer to all four walls.
+    function drawSubwooferMeasurements() {
+      ctx.save();
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 3]);
+      const lineColor = darkMode ? 'rgba(180, 180, 180, 0.5)' : 'rgba(0, 0, 0, 0.4)';
+      const textColor = darkMode ? '#ddd' : '#444';
+      ctx.strokeStyle = lineColor;
+      ctx.fillStyle = textColor;
+      ctx.font = '10px Arial';
+      subwoofers.forEach(sw => {
+        const cx = sw.x * scale;
+        const cy = sw.y * scale;
+        // Left wall line
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(0, cy);
+        ctx.stroke();
+        // Left distance label
+        const leftMidX = cx / 2;
+        const leftMidY = cy - 6;
+        ctx.fillText(sw.x.toFixed(2) + 'ft', Math.max(leftMidX + 2, 2), leftMidY);
+        // Right wall line
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(canvas.width, cy);
+        ctx.stroke();
+        const rightMidX = (cx + canvas.width) / 2;
+        ctx.fillText((roomWidth - sw.x).toFixed(2) + 'ft', rightMidX - 30, leftMidY);
+        // Top wall line
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx, 0);
+        ctx.stroke();
+        const topMidY = cy / 2;
+        ctx.fillText(sw.y.toFixed(2) + 'ft', cx + 4, Math.max(topMidY + 2, 8));
+        // Bottom wall line
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx, canvas.height);
+        ctx.stroke();
+        const bottomMidY = (cy + canvas.height) / 2;
+        ctx.fillText((roomLength - sw.y).toFixed(2) + 'ft', cx + 4, bottomMidY - 4);
+      });
+      ctx.restore();
+    }
+
+    // Draw measurement lines for each seat when seating measurements are enabled
+    function drawSeatMeasurements() {
+      ctx.save();
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 3]);
+      const lineColor = darkMode ? 'rgba(180, 180, 180, 0.5)' : 'rgba(0, 0, 0, 0.4)';
+      const textColor = darkMode ? '#ddd' : '#444';
+      ctx.strokeStyle = lineColor;
+      ctx.fillStyle = textColor;
+      ctx.font = '10px Arial';
+      seatObjects.forEach((seat, index) => {
+        // Compute centre point of seat
+        const cx = (seat.x + seat.w / 2) * scale;
+        const cy = (seat.y + seat.h / 2) * scale;
+        // Left line
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(0, cy);
+        ctx.stroke();
+        const leftMidX = cx / 2;
+        const leftMidY = cy - 6;
+        ctx.fillText(seat.x.toFixed(2) + 'ft', Math.max(leftMidX + 2, 2), leftMidY);
+        // Right line
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(canvas.width, cy);
+        ctx.stroke();
+        const rightMidX = (cx + canvas.width) / 2;
+        ctx.fillText((roomWidth - seat.x - seat.w).toFixed(2) + 'ft', rightMidX - 30, leftMidY);
+        // Top line
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx, 0);
+        ctx.stroke();
+        const topMidY = cy / 2;
+        ctx.fillText(seat.y.toFixed(2) + 'ft', cx + 4, Math.max(topMidY + 2, 8));
+        // Bottom line
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx, canvas.height);
+        ctx.stroke();
+        const bottomMidY = (cy + canvas.height) / 2;
+        ctx.fillText((roomLength - seat.y - seat.h).toFixed(2) + 'ft', cx + 4, bottomMidY - 4);
+      });
+      ctx.restore();
+    }
+
+    // Composite draw function to render static elements
+    function drawEverything() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawBase();
+      // Draw a minimalistic screen indicator on the front wall
+      drawScreenIndicator();
+      // Draw seating rows and aisles
+      drawSeats();
+      // No recommended sub positions drawn (ghost icons removed)
+      // Speakers and dispersion arcs removed
+      drawSubwoofers();
+      // draw measurement overlays if enabled
+      if (showSeatMeasurements) {
+        drawMeasurements();
+        // draw seat measurement lines when seating measurements are enabled
+        drawSeatMeasurements();
+      }
+      // draw subwoofer measurement lines and labels if enabled
+      if (showSubMeasurements) {
+        drawSubwooferMeasurements();
+      }
+      // Draw faint X overlay when warnings are present
+      if (hasWarning) {
+        drawWarningX();
+      }
+      // (Immersion display removed)
+
+    }
+
+    // Draw all subwoofers
+    function drawSubwoofers() {
+      for (let i = 0; i < subwoofers.length; i++) {
+        const sw = subwoofers[i];
+        const cx = sw.x * scale;
+        const cy = sw.y * scale;
+        ctx.save();
+        // Define icon size relative to display (base 20 pixels)
+        const iconSize = 20;
+        // Choose colors based on dark mode and whether the placement is flagged as problematic
+        const isBadPlacement = !!subwoofers[i].bad;
+        // Cabinet color: red when bad placement to visually warn, else standard
+        let cabinetColor;
+        let ringColor;
+        let coneColor;
+        let textColor;
+        if (isBadPlacement) {
+          cabinetColor = darkMode ? '#a33' : '#e74c3c';
+          ringColor = darkMode ? '#c66' : '#f1948a';
+          coneColor = darkMode ? '#712323' : '#992d22';
+          textColor = darkMode ? '#fff' : '#000';
+        } else {
+          cabinetColor = darkMode ? '#888' : '#4b4b4b';
+          ringColor = darkMode ? '#aaa' : '#888888';
+          coneColor = darkMode ? '#555' : '#2e2e2e';
+          textColor = darkMode ? '#fff' : '#000';
+        }
+        // Draw subwoofer cabinet (square)
+        ctx.fillStyle = cabinetColor;
+        ctx.fillRect(cx - iconSize / 2, cy - iconSize / 2, iconSize, iconSize);
+        // Draw outer woofer ring
+        ctx.fillStyle = ringColor;
+        ctx.beginPath();
+        ctx.arc(cx, cy, iconSize * 0.35, 0, Math.PI * 2);
+        ctx.fill();
+        // Draw inner woofer cone
+        ctx.fillStyle = coneColor;
+        ctx.beginPath();
+        ctx.arc(cx, cy, iconSize * 0.2, 0, Math.PI * 2);
+        ctx.fill();
+        // Optional highlight ring
+        ctx.strokeStyle = darkMode ? '#ccc' : '#bbbbbb';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(cx, cy, iconSize * 0.35, 0, Math.PI * 2);
+        ctx.stroke();
+        // Draw label near the subwoofer
+        ctx.fillStyle = textColor;
+        ctx.font = '12px Arial';
+        ctx.fillText('S' + (i + 1), cx + iconSize * 0.6, cy - iconSize * 0.6);
+        ctx.restore();
+      }
+    }
+
+    // Draw expanding waves for each subwoofer
+    function drawWaves(elapsed) {
+      // Speed of wave propagation on the canvas (pixels per millisecond)
+      const speed = 0.08; // adjust for desired visual effect (in px/ms)
+      const baseRadius = speed * elapsed;
+      // spacing between successive rings
+      const ringSpacing = 80;
+      ctx.save();
+      ctx.lineWidth = 2;
+      // For each subwoofer, draw waves for the original source and its reflections
+      subwoofers.forEach(sw => {
+        const isBad = !!sw.bad;
+        const baseColour = isBad ? [200, 50, 50] : [31, 119, 180];
+        const imageSources = generateImageSources(sw);
+        imageSources.forEach(image => {
+          let r = baseRadius;
+          const cx = image.x * scale;
+          const cy = image.y * scale;
+          while (r > 0) {
+            const distanceScale = 10;
+            const attenuation = image.level / (1 + (r / (scale * distanceScale)));
+            const alpha = Math.max(0, Math.min(0.8, attenuation));
+            const [br, bg, bb] = baseColour;
+            ctx.strokeStyle = `rgba(${br}, ${bg}, ${bb}, ${alpha.toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+            ctx.stroke();
+            r -= ringSpacing;
+          }
+        });
+      });
+      ctx.restore();
+    }
+
+    // Generate positions for the primary subwoofer and its first‑order and corner reflections.
+    // Each returned object has x, y (in room feet) and a level (amplitude multiplier).
+    function generateImageSources(sw) {
+      const images = [];
+      // Original source (no reflections)
+      images.push({ x: sw.x, y: sw.y, level: 1 });
+      // First‑order reflections across each wall
+      images.push({ x: -sw.x, y: sw.y, level: wallReflections.left }); // reflect across left wall (x = 0)
+      images.push({ x: 2 * roomWidth - sw.x, y: sw.y, level: wallReflections.right }); // right wall
+      images.push({ x: sw.x, y: -sw.y, level: wallReflections.top }); // top wall (y = 0)
+      images.push({ x: sw.x, y: 2 * roomLength - sw.y, level: wallReflections.bottom }); // bottom wall (y = roomLength)
+      // Corner reflections (two reflections across two walls)
+      images.push({ x: -sw.x, y: -sw.y, level: wallReflections.left * wallReflections.top }); // left + top
+      images.push({ x: 2 * roomWidth - sw.x, y: -sw.y, level: wallReflections.right * wallReflections.top }); // right + top
+      images.push({ x: -sw.x, y: 2 * roomLength - sw.y, level: wallReflections.left * wallReflections.bottom }); // left + bottom
+      images.push({ x: 2 * roomWidth - sw.x, y: 2 * roomLength - sw.y, level: wallReflections.right * wallReflections.bottom }); // right + bottom
+      return images;
+    }
+
+    // Animation loop
+    function animate(timestamp) {
+      if (!isSimulating) return;
+      if (!animationStartTime) animationStartTime = timestamp;
+      const elapsed = timestamp - animationStartTime;
+      // Clear and draw static elements
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawBase();
+      // Draw the screen indicator so it remains visible during simulation
+      drawScreenIndicator();
+      drawSeats();
+      // Recommended sub positions not drawn
+      // Speakers and dispersion arcs removed
+      // Draw waves on top of static elements
+      drawWaves(elapsed);
+      // Draw actual subwoofers on top of waves
+      drawSubwoofers();
+      // Continue animating until the largest wave has travelled beyond the room boundaries
+      const maxRadius = Math.max(canvas.width, canvas.height);
+      const leadRadius = 0.08 * elapsed;
+      if (leadRadius < maxRadius * 1.5) {
+        requestAnimationFrame(animate);
+      } else {
+        // stop simulation once waves have propagated sufficiently
+        isSimulating = false;
+        updateButtons();
+      }
+    }
+
+    // Update button states
+    function updateButtons() {
+      simulateBtn.disabled = subwoofers.length === 0 || isSimulating;
+      stopBtn.disabled = !isSimulating;
+      resetBtn.disabled = (subwoofers.length === 0 && !isSimulating);
+    }
+
+    // Add click listener to place subwoofers
+    canvas.addEventListener('click', function(e) {
+      // If a subwoofer was just dragged, ignore this click to prevent creating a new one
+      if (justDragged) {
+        justDragged = false;
+        return;
+      }
+      if (isSimulating) {
+        return; // no placement during simulation
+      }
+      if (subwoofers.length >= maxSubwoofers) {
+        return; // limit number of subwoofers
+      }
+      // Determine click position relative to canvas
+      const rect = canvas.getBoundingClientRect();
+      const clickX = e.clientX - rect.left;
+      const clickY = e.clientY - rect.top;
+      const roomX = clickX / scale;
+      const roomY = clickY / scale;
+      // Ensure within room boundaries
+      if (roomX < 0 || roomX > roomWidth || roomY < 0 || roomY > roomLength) {
+        return;
+      }
+      subwoofers.push({ x: roomX, y: roomY });
+      // Redraw everything including seats, screen and speakers
+      drawEverything();
+      updateButtons();
+      updateMessages();
+    });
+
+    // Drag existing subwoofers to reposition them interactively
+    canvas.addEventListener('mousedown', function(e) {
+      if (isSimulating) return;
+      const rect = canvas.getBoundingClientRect();
+      const clickX = e.clientX - rect.left;
+      const clickY = e.clientY - rect.top;
+      // First check if click is on a seat (top-left coordinate and size) and set seat drag
+      for (let i = 0; i < seatObjects.length; i++) {
+        const seat = seatObjects[i];
+        const seatX1 = seat.x * scale;
+        const seatY1 = seat.y * scale;
+        const seatX2 = seatX1 + seat.w * scale;
+        const seatY2 = seatY1 + seat.h * scale;
+        // Only allow dragging of seats that are not marked bad (red).  Seats in an invalid arrangement are frozen.
+        if (clickX >= seatX1 && clickX <= seatX2 && clickY >= seatY1 && clickY <= seatY2) {
+          if (seat.bad) {
+            // Freeze bad seats: do not initiate drag
+            return;
+          }
+          dragSeatIndex = i;
+          if (moveSeatsIndependently) {
+            // store offset between click and seat top-left in pixels for individual dragging
+            seatDragOffsetX = clickX - seatX1;
+            seatDragOffsetY = clickY - seatY1;
+          } else {
+            // prepare group drag: record start position in room coords and baseline positions
+            groupDragStartX = clickX / scale;
+            groupDragStartY = clickY / scale;
+            groupSeatBaseline = seatObjects.map(seat => ({ x: seat.x, y: seat.y }));
+          }
+          return;
+        }
+      }
+      // Next check if click is on a subwoofer icon
+      const threshold = 12; // pixel threshold for picking up a subwoofer
+      for (let i = 0; i < subwoofers.length; i++) {
+        const swPxX = subwoofers[i].x * scale;
+        const swPxY = subwoofers[i].y * scale;
+        const dist = Math.hypot(swPxX - clickX, swPxY - clickY);
+        if (dist <= threshold) {
+          dragSubIndex = i;
+          return;
+        }
+      }
+    });
+    // Update subwoofer position while dragging
+    canvas.addEventListener('mousemove', function(e) {
+      if (dragSeatIndex >= 0) {
+        const rect = canvas.getBoundingClientRect();
+        const moveX = e.clientX - rect.left;
+        const moveY = e.clientY - rect.top;
+        if (moveSeatsIndependently) {
+          // Individual seat dragging
+          let newX = (moveX - seatDragOffsetX) / scale;
+          let newY = (moveY - seatDragOffsetY) / scale;
+          const seat = seatObjects[dragSeatIndex];
+          // Clamp so seat remains fully inside room
+          newX = Math.max(0, Math.min(roomWidth - seat.w, newX));
+          newY = Math.max(0, Math.min(roomLength - seat.h, newY));
+          seat.x = newX;
+          seat.y = newY;
+        } else {
+          // Group dragging: compute delta from initial group position
+          const curX = moveX / scale;
+          const curY = moveY / scale;
+          const dx = curX - groupDragStartX;
+          const dy = curY - groupDragStartY;
+          // Compute new positions for the group
+          let newPositions = [];
+          let minX = Infinity;
+          let maxXW = -Infinity;
+          let minY = Infinity;
+          let maxYH = -Infinity;
+          for (let i = 0; i < seatObjects.length; i++) {
+            const base = groupSeatBaseline[i];
+            let nx = base.x + dx;
+            let ny = base.y + dy;
+            newPositions.push({ x: nx, y: ny });
+            if (nx < minX) minX = nx;
+            const endX = nx + seatObjects[i].w;
+            if (endX > maxXW) maxXW = endX;
+            if (ny < minY) minY = ny;
+            const endY = ny + seatObjects[i].h;
+            if (endY > maxYH) maxYH = endY;
+          }
+          // Compute shifts to keep group within room boundaries
+          let shiftX = 0;
+          let shiftY = 0;
+          if (minX < 0) shiftX = -minX;
+          if (maxXW > roomWidth) shiftX = roomWidth - maxXW;
+          if (minY < 0) shiftY = -minY;
+          if (maxYH > roomLength) shiftY = roomLength - maxYH;
+          // Apply shifts and update seat objects
+          for (let i = 0; i < seatObjects.length; i++) {
+            seatObjects[i].x = newPositions[i].x + shiftX;
+            seatObjects[i].y = newPositions[i].y + shiftY;
+          }
+        }
+        drawEverything();
+        return;
+      }
+      if (dragSubIndex >= 0) {
+        const rect = canvas.getBoundingClientRect();
+        const moveX = e.clientX - rect.left;
+        const moveY = e.clientY - rect.top;
+        // Convert to room coordinates (ft) and clamp within room boundaries
+        let newX = moveX / scale;
+        let newY = moveY / scale;
+        newX = Math.max(0, Math.min(roomWidth, newX));
+        newY = Math.max(0, Math.min(roomLength, newY));
+        subwoofers[dragSubIndex].x = newX;
+        subwoofers[dragSubIndex].y = newY;
+        drawEverything();
+      }
+    });
+    // Finish dragging on mouseup or when the cursor leaves the canvas
+    ['mouseup', 'mouseleave'].forEach(evt => {
+      canvas.addEventListener(evt, function() {
+        if (dragSeatIndex >= 0) {
+          dragSeatIndex = -1;
+          justDragged = true;
+          updateMessages();
+          updateButtons();
+        } else if (dragSubIndex >= 0) {
+          dragSubIndex = -1;
+          justDragged = true;
+          updateMessages();
+          updateButtons();
+        }
+      });
+    });
+
+    // Right-click to remove a subwoofer. Context menu is prevented when a sub is targeted.
+    canvas.addEventListener('contextmenu', function(e) {
+      if (isSimulating) return;
+      const rect = canvas.getBoundingClientRect();
+      const clickX = e.clientX - rect.left;
+      const clickY = e.clientY - rect.top;
+      // search for the first sub within threshold
+      const threshold = 12;
+      for (let i = 0; i < subwoofers.length; i++) {
+        const swPxX = subwoofers[i].x * scale;
+        const swPxY = subwoofers[i].y * scale;
+        const dist = Math.hypot(swPxX - clickX, swPxY - clickY);
+        if (dist <= threshold) {
+          // Remove the subwoofer from array
+          subwoofers.splice(i, 1);
+          updateButtons();
+          updateMessages();
+          drawEverything();
+          // prevent default context menu only when sub is removed
+          e.preventDefault();
+          return;
+        }
+      }
+    });
+
+    // ---- Mobile touch support ----
+    // Provide touch events to support iOS/Android devices.  We mirror the logic
+    // from mouse events for dragging seats and subwoofers, placement and deletion.
+    function handleTouchStart(e) {
+      if (isSimulating) return;
+      const touch = e.touches[0];
+      const rect = canvas.getBoundingClientRect();
+      const touchX = touch.clientX - rect.left;
+      const touchY = touch.clientY - rect.top;
+      // Double‑tap deletion detection
+      const now = Date.now();
+      const dblThreshold = 400;
+      const posThreshold = 15;
+      if (now - lastTapTime < dblThreshold && Math.abs(touchX - lastTapX) < posThreshold && Math.abs(touchY - lastTapY) < posThreshold) {
+        const removalThreshold = 15;
+        for (let i = 0; i < subwoofers.length; i++) {
+          const swPxX = subwoofers[i].x * scale;
+          const swPxY = subwoofers[i].y * scale;
+          const dist = Math.hypot(swPxX - touchX, swPxY - touchY);
+          if (dist <= removalThreshold) {
+            subwoofers.splice(i, 1);
+            updateButtons();
+            updateMessages();
+            drawEverything();
+            lastTapTime = 0;
+            e.preventDefault();
+            return;
+          }
+        }
+      }
+      // store tap info
+      lastTapTime = now;
+      lastTapX = touchX;
+      lastTapY = touchY;
+      const roomX = touchX / scale;
+      const roomY = touchY / scale;
+      // Try seat drag
+      for (let i = 0; i < seatObjects.length; i++) {
+        const seat = seatObjects[i];
+        const seatX1 = seat.x;
+        const seatY1 = seat.y;
+        const seatX2 = seat.x + seat.w;
+        const seatY2 = seat.y + seat.h;
+        if (roomX >= seatX1 && roomX <= seatX2 && roomY >= seatY1 && roomY <= seatY2) {
+          if (seat.bad) {
+            e.preventDefault();
+            return;
+          }
+          dragSeatIndex = i;
+          if (moveSeatsIndependently) {
+            seatDragOffsetX = touchX - seatX1 * scale;
+            seatDragOffsetY = touchY - seatY1 * scale;
+          } else {
+            groupDragStartX = roomX;
+            groupDragStartY = roomY;
+            groupSeatBaseline = seatObjects.map(seat => ({ x: seat.x, y: seat.y }));
+          }
+          e.preventDefault();
+          return;
+        }
+      }
+      // Try sub drag
+      const pickThreshold = 15;
+      for (let i = 0; i < subwoofers.length; i++) {
+        const swPxX = subwoofers[i].x * scale;
+        const swPxY = subwoofers[i].y * scale;
+        const dist = Math.hypot(swPxX - touchX, swPxY - touchY);
+        if (dist <= pickThreshold) {
+          dragSubIndex = i;
+          e.preventDefault();
+          return;
+        }
+      }
+      e.preventDefault();
+    }
+    function handleTouchMove(e) {
+      if (dragSeatIndex < 0 && dragSubIndex < 0) return;
+      const touch = e.touches[0];
+      const rect = canvas.getBoundingClientRect();
+      const moveX = touch.clientX - rect.left;
+      const moveY = touch.clientY - rect.top;
+      if (dragSeatIndex >= 0) {
+        if (moveSeatsIndependently) {
+          let newX = (moveX - seatDragOffsetX) / scale;
+          let newY = (moveY - seatDragOffsetY) / scale;
+          const seat = seatObjects[dragSeatIndex];
+          newX = Math.max(0, Math.min(roomWidth - seat.w, newX));
+          newY = Math.max(0, Math.min(roomLength - seat.h, newY));
+          seat.x = newX;
+          seat.y = newY;
+        } else {
+          const curX = moveX / scale;
+          const curY = moveY / scale;
+          const dx = curX - groupDragStartX;
+          const dy = curY - groupDragStartY;
+          let newPositions = [];
+          let minX = Infinity;
+          let maxXW = -Infinity;
+          let minY = Infinity;
+          let maxYH = -Infinity;
+          for (let i = 0; i < seatObjects.length; i++) {
+            const base = groupSeatBaseline[i];
+            let nx = base.x + dx;
+            let ny = base.y + dy;
+            newPositions.push({ x: nx, y: ny });
+            if (nx < minX) minX = nx;
+            const endX = nx + seatObjects[i].w;
+            if (endX > maxXW) maxXW = endX;
+            if (ny < minY) minY = ny;
+            const endY = ny + seatObjects[i].h;
+            if (endY > maxYH) maxYH = endY;
+          }
+          let shiftX = 0;
+          let shiftY = 0;
+          if (minX < 0) shiftX = -minX;
+          if (maxXW > roomWidth) shiftX = roomWidth - maxXW;
+          if (minY < 0) shiftY = -minY;
+          if (maxYH > roomLength) shiftY = roomLength - maxYH;
+          for (let i = 0; i < seatObjects.length; i++) {
+            seatObjects[i].x = newPositions[i].x + shiftX;
+            seatObjects[i].y = newPositions[i].y + shiftY;
+          }
+        }
+        drawEverything();
+      } else if (dragSubIndex >= 0) {
+        let newX = moveX / scale;
+        let newY = moveY / scale;
+        newX = Math.max(0, Math.min(roomWidth, newX));
+        newY = Math.max(0, Math.min(roomLength, newY));
+        subwoofers[dragSubIndex].x = newX;
+        subwoofers[dragSubIndex].y = newY;
+        drawEverything();
+      }
+      e.preventDefault();
+    }
+    function handleTouchEnd(e) {
+      // If dragging seat or sub, release
+      if (dragSeatIndex >= 0) {
+        dragSeatIndex = -1;
+        justDragged = true;
+        updateMessages();
+        updateButtons();
+        e.preventDefault();
+        return;
+      }
+      if (dragSubIndex >= 0) {
+        dragSubIndex = -1;
+        justDragged = true;
+        updateMessages();
+        updateButtons();
+        e.preventDefault();
+        return;
+      }
+      // If just dragged, reset flag and don't treat as placement
+      if (justDragged) {
+        justDragged = false;
+        e.preventDefault();
+        return;
+      }
+      // Not simulating: treat as tap for placement
+      if (!isSimulating) {
+        const rect = canvas.getBoundingClientRect();
+        const touch = e.changedTouches[0];
+        const tapX = touch.clientX - rect.left;
+        const tapY = touch.clientY - rect.top;
+        const roomX = tapX / scale;
+        const roomY = tapY / scale;
+        if (roomX >= 0 && roomX <= roomWidth && roomY >= 0 && roomY <= roomLength) {
+          if (subwoofers.length < maxSubwoofers) {
+            subwoofers.push({ x: roomX, y: roomY });
+            drawEverything();
+            updateButtons();
+            updateMessages();
+          }
+        }
+      }
+      e.preventDefault();
+    }
+    canvas.addEventListener('touchstart', handleTouchStart, { passive: false });
+    canvas.addEventListener('touchmove', handleTouchMove, { passive: false });
+    canvas.addEventListener('touchend', handleTouchEnd, { passive: false });
+
+    // Event handler for setting the room
+    setRoomBtn.addEventListener('click', () => {
+      initializeRoom();
+      // Update seating state after resetting room
+      updateSeatingState();
+      // No audio state to update
+      drawEverything();
+    });
+
+    // Event handler for simulation start
+    simulateBtn.addEventListener('click', () => {
+      if (isSimulating || subwoofers.length === 0) return;
+      isSimulating = true;
+      animationStartTime = null;
+      updateButtons();
+      requestAnimationFrame(animate);
+    });
+
+    // Event handler for stopping the simulation mid‑way
+    stopBtn.addEventListener('click', () => {
+      if (!isSimulating) return;
+      isSimulating = false;
+      // Re-render static elements to remove waves
+      drawEverything();
+      updateButtons();
+      // warnings remain unchanged
+    });
+
+    // Reset the state
+    resetBtn.addEventListener('click', () => {
+      // Stop simulation if running
+      isSimulating = false;
+      subwoofers = [];
+      animationStartTime = null;
+      // Ask user whether to reset seating configuration as well
+      const resetSeats = confirm('Do you want to reset seating to defaults? (Seats/Row=3, Rows=1, Distance=10ft, Aisles on both sides)');
+      if (resetSeats) {
+        seatsPerRow = 3;
+        seatRows = 1;
+        seatDistance = 10;
+        // Set default aisles to both sides with a 3 ft width
+        aislePosition = 'both';
+        aisleWidth = 3;
+        // Update input fields to reflect defaults
+        seatsPerRowInput.value = seatsPerRow;
+        seatRowsInput.value = seatRows;
+        seatDistanceInput.value = seatDistance;
+        aislePositionInput.value = aislePosition;
+        aisleWidthInput.value = aisleWidth;
+        // Regenerate seat objects based on defaults
+        generateSeatObjects();
+      }
+      drawEverything();
+      updateButtons();
+      updateMessages();
+    });
+
+    // Initialize default room on first load
+    initializeRoom();
+
+    // Set default toggles for dark mode and subwoofer measurements after initialization
+    // Ensure internal state is in sync with checkboxes and UI reflects dark mode immediately
+    darkModeToggle.checked = true;
+    darkModeToggle.dispatchEvent(new Event('change'));
+    showSubMeasurementsToggle.checked = true;
+    showSubMeasurementsToggle.dispatchEvent(new Event('change'));
+
+    // Update messages about placement relative to walls
+    function updateMessages() {
+      let html = '';
+      // Clear warning flag for all subs
+      subwoofers.forEach(sw => sw.bad = false);
+      if (subwoofers.length > 0) {
+        subwoofers.forEach((sw, index) => {
+          // compute shortest distance to any wall
+          const dLeft = sw.x;
+          const dRight = roomWidth - sw.x;
+          const dBottom = sw.y;
+          const dTop = roomLength - sw.y;
+          const minDist = Math.min(dLeft, dRight, dBottom, dTop);
+          // check if within critical quarter-wavelength range (approx 2.56–7.0 ft for 40–110 Hz)
+          const isBad = (minDist >= 2.56 && minDist <= 7.0);
+          // mark property on sub for drawing
+          subwoofers[index].bad = isBad;
+          if (isBad) {
+            html += `<p style="color:#c0392b; margin:0 0 4px 0;">Subwoofer ${index + 1}: <strong>${minDist.toFixed(2)}</strong> ft from closest wall (within critical 2.6–7.0&nbsp;ft range). Consider moving it further away or closer to avoid cancellations.</p>`;
+          } else {
+            html += `<p style="margin:0 0 4px 0;">Subwoofer ${index + 1}: <strong>${minDist.toFixed(2)}</strong> ft from nearest wall &ndash; safe distance.</p>`;
+          }
+        });
+      }
+      if (html === '') {
+        html = '<p>No subwoofers placed. Click in the room to add up to four subs. Drag subs to reposition and right-click on them to remove.</p>';
+      }
+      // Append seating warnings if necessary
+      if (seatsTooWide && seatObjects.length > 0) {
+        html += '<p style="color:#c0392b; margin:4px 0 0 0;">Warning: Seating arrangement is wider than the available room width given the current aisle widths. Seats have been marked in red and cannot be repositioned until you reduce seats per row or aisle width.</p>';
+      }
+      const seatsOverLength = seatObjects.some(seat => (seat.y + seat.h) > roomLength);
+      if (seatsOverLength) {
+        html += '<p style="color:#c0392b; margin:4px 0 0 0;">Warning: Some seating rows extend beyond the back wall. Increase the room length, reduce rows, or move seats forward.</p>';
+      }
+      messagesDiv.innerHTML = html;
+      // Determine if any warnings are present by checking for red-coloured text
+      hasWarning = html.includes('color:#c0392b');
+      // Adjust panel style based on dark mode for better contrast
+      if (darkMode) {
+        messagesDiv.style.background = 'rgba(0, 0, 0, 0.6)';
+        messagesDiv.style.color = '#fff';
+      } else {
+        messagesDiv.style.background = 'rgba(255, 255, 255, 0.9)';
+        messagesDiv.style.color = '#333';
+      }
+    }
+  </script>
+</body>
+</html>
